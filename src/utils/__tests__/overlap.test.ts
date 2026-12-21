@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeScheduleLayout, eventsOverlap, layoutDayEvents } from '../overlap';
+import { createSampleSchoolDemo } from '../../constants/sampleData';
+import {
+  computeScheduleLayout,
+  createClassroomConflictEvaluator,
+  eventsOverlap,
+  layoutDayEvents,
+} from '../overlap';
 import type { ScheduleEvent } from '../../types/schedule';
 
 function makeEvent(
@@ -81,5 +87,46 @@ describe('overlap detection and column layout', () => {
     const dayLayout = result.byDay.get(3)!;
     expect(dayLayout.every((p) => p.columnCount === 3)).toBe(true);
     expect(dayLayout.every((p) => p.isConflicting)).toBe(true);
+  });
+
+  it('uses resource-aware conflict evaluation for parallel SchoolClasses', () => {
+    const demo = createSampleSchoolDemo();
+    const evaluator = createClassroomConflictEvaluator(
+      demo.schedule,
+      demo.classroomPlanner
+    );
+
+    // Parallel German A2 & B1 on Monday 08:15-09:45 have disjoint teacher, room, and students
+    const disjointLayout = computeScheduleLayout(demo.schedule.events, evaluator);
+    expect(disjointLayout.conflicts).toHaveLength(0);
+    const mon = disjointLayout.byDay.get(0)!;
+    expect(mon).toHaveLength(2);
+    expect(mon.every((p) => p.columnCount === 2)).toBe(true);
+    expect(mon.every((p) => !p.isConflicting)).toBe(true);
+
+    // Sharing teacher + room + student triggers conflict with explicit reasons
+    const sharedPlanner = {
+      ...demo.classroomPlanner,
+      classes: demo.classroomPlanner.classes.map((c, idx) =>
+        idx === 1
+          ? {
+              ...c,
+              teacherId: demo.classroomPlanner.classes[0].teacherId,
+              classroomId: demo.classroomPlanner.classes[0].classroomId,
+              studentIds: [demo.classroomPlanner.classes[0].studentIds[0]],
+            }
+          : c
+      ),
+    };
+    const conflictEval = createClassroomConflictEvaluator(
+      demo.schedule,
+      sharedPlanner
+    );
+    const conflictLayout = computeScheduleLayout(demo.schedule.events, conflictEval);
+    expect(conflictLayout.conflicts).toHaveLength(1);
+    const reasons = conflictLayout.conflicts[0].reasons ?? [];
+    expect(reasons.some((r) => r.includes('Teacher double-booked'))).toBe(true);
+    expect(reasons.some((r) => r.includes('Room double-booked'))).toBe(true);
+    expect(reasons.some((r) => r.includes('Shared student'))).toBe(true);
   });
 });

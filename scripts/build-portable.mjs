@@ -109,6 +109,7 @@ function readDataFile(filePath) {
       activeScheduleId,
       schedules: parsed.schedules,
       settings: parsed.settings || undefined,
+      classroomPlanner: parsed.classroomPlanner || undefined,
     },
   };
 }
@@ -127,6 +128,7 @@ function writeDataFile(filePath, state) {
     activeScheduleId: state.activeScheduleId || '',
     schedules: state.schedules,
     ...(state.settings ? { settings: state.settings } : {}),
+    ...(state.classroomPlanner ? { classroomPlanner: state.classroomPlanner } : {}),
   };
   const tmpPath = filePath + '.tmp';
   fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');

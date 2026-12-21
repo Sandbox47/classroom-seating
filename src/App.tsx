@@ -5,14 +5,20 @@ import { ExamOverview } from './components/ExamOverview';
 import { Header } from './components/Header';
 import { ModuleSidebar } from './components/ModuleSidebar';
 import { QuickPlaceBar } from './components/QuickPlaceBar';
-import { TimetableGrid } from './components/TimetableGrid';
+import {
+  TimetableGrid,
+  type TimetableFilterState,
+} from './components/TimetableGrid';
+import { ClassroomWorkspace } from './components/classroom/ClassroomWorkspace';
 import { CalendarExportModal } from './components/modals/CalendarExportModal';
+import { DuplicateScheduleModal } from './components/modals/DuplicateScheduleModal';
 import { EventModal, type EventModalDraft } from './components/modals/EventModal';
 import { ExamModal, type ExamModalDraft } from './components/modals/ExamModal';
 import { LegalModal, type LegalTab } from './components/modals/LegalModal';
 import { ModuleModal } from './components/modals/ModuleModal';
 import { OptimizerModal } from './components/modals/OptimizerModal';
 import { ScheduleWizardModal } from './components/modals/ScheduleWizardModal';
+import { SeatingPlanModal } from './components/modals/SeatingPlanModal';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { useSchedules } from './hooks/useSchedules';
 import type {
@@ -29,7 +35,10 @@ import {
 } from './utils/exams';
 import type { OptimizerScope } from './utils/optimizer';
 import { exportScheduleToIcs } from './utils/icsExport';
-import { computeScheduleLayout } from './utils/overlap';
+import {
+  computeScheduleLayout,
+  createClassroomConflictEvaluator,
+} from './utils/overlap';
 import { exportExamsToPdf, exportScheduleToPdf } from './utils/pdfExport';
 import {
   THEME_STORAGE_KEY,
@@ -37,6 +46,7 @@ import {
   exportWorkspaceJson,
   parseImportedData,
 } from './utils/storage';
+import { getTodayIsoDate } from './utils/weekDates';
 
 type ScheduleModalState = { mode: 'create' | 'edit' } | null;
 type ModuleModalState =
@@ -50,6 +60,7 @@ export function App() {
     activeSchedule,
     activeScheduleId,
     settings,
+    classroomPlanner,
     updateSettings,
     resetSettings,
     storageInfo,
@@ -74,6 +85,26 @@ export function App() {
     addModuleExam,
     updateModuleExam,
     deleteModuleExam,
+    addTeacher,
+    updateTeacher,
+    deleteTeacher,
+    addStudent,
+    addStudentsBatch,
+    updateStudent,
+    deleteStudent,
+    addClassroom,
+    updateClassroom,
+    resizeClassroom,
+    applyPresetToClassroom,
+    duplicateClassroom,
+    deleteClassroom,
+    addSchoolClass,
+    updateSchoolClass,
+    deleteSchoolClass,
+    togglePinStudentTable,
+    generateClassSeatingPlan,
+    swapOrMoveSeatingAssignment,
+    deleteSeatingPlan,
     undo,
     redo,
     canUndo,
@@ -112,6 +143,22 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [timetableDateIso, setTimetableDateIso] = useState<string>(() =>
+    getTodayIsoDate()
+  );
+  const [timetableFilter, setTimetableFilter] = useState<TimetableFilterState>({
+    kind: 'all',
+    id: '',
+  });
+  const [seatingModalTarget, setSeatingModalTarget] = useState<{
+    classId: string;
+    dateIso: string;
+  } | null>(null);
+  const [classroomFocus, setClassroomFocus] = useState<{
+    classId: string;
+    dateIso: string;
+  } | null>(null);
+  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -151,6 +198,14 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (seatingModalTarget) {
+          setSeatingModalTarget(null);
+          return;
+        }
+        if (duplicateModalOpen) {
+          setDuplicateModalOpen(false);
+          return;
+        }
         if (legalTab) {
           setLegalTab(null);
           return;
@@ -210,6 +265,8 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    seatingModalTarget,
+    duplicateModalOpen,
     legalTab,
     settingsOpen,
     calendarExportOpen,
@@ -229,15 +286,41 @@ export function App() {
   const visibleEvents = useMemo(() => {
     if (!activeSchedule) return [];
     const moduleMap = new Map(activeSchedule.modules.map((m) => [m.id, m]));
+    const classById = new Map(classroomPlanner.classes.map((c) => [c.id, c]));
+
     return activeSchedule.events.filter((evt) => {
-      if (!evt.moduleId) return true;
-      return moduleMap.get(evt.moduleId)?.visible ?? false;
+      if (!evt.moduleId) return timetableFilter.kind === 'all';
+      const mod = moduleMap.get(evt.moduleId);
+      if (!mod?.visible) return false;
+
+      if (timetableFilter.kind === 'all' || !timetableFilter.id) return true;
+      const cls = mod.classId ? classById.get(mod.classId) : undefined;
+      if (!cls) return false;
+
+      if (timetableFilter.kind === 'teacher') {
+        return cls.teacherId === timetableFilter.id;
+      }
+      if (timetableFilter.kind === 'room') {
+        return cls.classroomId === timetableFilter.id;
+      }
+      if (timetableFilter.kind === 'student') {
+        return cls.studentIds.includes(timetableFilter.id);
+      }
+      return true;
     });
-  }, [activeSchedule]);
+  }, [activeSchedule, classroomPlanner.classes, timetableFilter]);
+
+  const conflictEvaluator = useMemo(
+    () =>
+      activeSchedule
+        ? createClassroomConflictEvaluator(activeSchedule, classroomPlanner)
+        : undefined,
+    [activeSchedule, classroomPlanner]
+  );
 
   const layout = useMemo(
-    () => computeScheduleLayout(visibleEvents),
-    [visibleEvents]
+    () => computeScheduleLayout(visibleEvents, conflictEvaluator),
+    [visibleEvents, conflictEvaluator]
   );
 
   const examSummary = useMemo(() => {
@@ -257,7 +340,7 @@ export function App() {
   }, [quickPlace, activeSchedule]);
 
   const handleChangeView = (view: AppView) => {
-    if (view === 'exams') {
+    if (view !== 'timetable') {
       setQuickPlace(null);
     }
     setActiveView(view);
@@ -326,7 +409,7 @@ export function App() {
         const count = importWorkspaceMerge(parsed.state);
         showToast(`Imported ${count} schedule${count === 1 ? '' : 's'}`);
       } else {
-        importSchedule(parsed.schedule);
+        importSchedule(parsed.schedule, parsed.bundle);
         showToast(`Imported "${parsed.schedule.name}"`);
       }
     } catch {
@@ -400,12 +483,20 @@ export function App() {
         onToggleSidebar={() => setSidebarOpenMobile((o) => !o)}
         onSelectSchedule={(id) => {
           setQuickPlace(null);
+          setTimetableFilter({ kind: 'all', id: '' });
           selectSchedule(id);
         }}
         onNewSchedule={() => setScheduleModal({ mode: 'create' })}
         onEditSchedule={() => setScheduleModal({ mode: 'edit' })}
         onDuplicateSchedule={() => {
           if (!activeSchedule) return;
+          const classCount = classroomPlanner.classes.filter(
+            (c) => c.scheduleId === activeSchedule.id
+          ).length;
+          if (classCount > 0) {
+            setDuplicateModalOpen(true);
+            return;
+          }
           const dup = duplicateSchedule(activeSchedule.id);
           if (dup) showToast(`Duplicated "${dup.name}"`);
         }}
@@ -415,12 +506,17 @@ export function App() {
         }}
         onExportJson={() => {
           if (activeSchedule) {
-            exportScheduleJson(activeSchedule);
+            exportScheduleJson(activeSchedule, classroomPlanner);
             showToast('Schedule backup downloaded');
           }
         }}
         onExportWorkspace={() => {
-          exportWorkspaceJson({ schedules, activeScheduleId });
+          exportWorkspaceJson({
+            schedules,
+            activeScheduleId,
+            settings,
+            classroomPlanner,
+          });
           showToast('Exported all schedules to schedulus-data.json');
         }}
         onImportJson={handleImportJson}
@@ -443,24 +539,26 @@ export function App() {
 
       {activeSchedule ? (
         <div className="flex flex-1 min-h-0 overflow-hidden">
-          <ModuleSidebar
-            schedule={activeSchedule}
-            settings={settings}
-            activeView={activeView}
-            quickPlace={quickPlace}
-            isOpenMobile={sidebarOpenMobile}
-            onCloseMobile={() => setSidebarOpenMobile(false)}
-            onSetQuickPlace={setQuickPlace}
-            onToggleModule={toggleModule}
-            onToggleAllModules={toggleAllModules}
-            onAddModule={() => setModuleModal({ mode: 'create' })}
-            onEditModule={(mod) => setModuleModal({ mode: 'edit', module: mod })}
-            onDeleteModule={(id) => {
-              deleteModule(id);
-              showToast('Module deleted');
-            }}
-            onEditEvent={(evt) => setEventModalDraft({ event: evt })}
-          />
+          {activeView !== 'classroom' && (
+            <ModuleSidebar
+              schedule={activeSchedule}
+              settings={settings}
+              activeView={activeView}
+              quickPlace={quickPlace}
+              isOpenMobile={sidebarOpenMobile}
+              onCloseMobile={() => setSidebarOpenMobile(false)}
+              onSetQuickPlace={setQuickPlace}
+              onToggleModule={toggleModule}
+              onToggleAllModules={toggleAllModules}
+              onAddModule={() => setModuleModal({ mode: 'create' })}
+              onEditModule={(mod) => setModuleModal({ mode: 'edit', module: mod })}
+              onDeleteModule={(id) => {
+                deleteModule(id);
+                showToast('Module deleted');
+              }}
+              onEditEvent={(evt) => setEventModalDraft({ event: evt })}
+            />
+          )}
 
           <main className="flex flex-1 flex-col min-w-0 min-h-0">
             {activeView === 'timetable' && quickPlace && quickPlaceModule && (
@@ -483,6 +581,14 @@ export function App() {
                       visibleEvents={visibleEvents}
                       quickPlace={quickPlace}
                       darkMode={darkMode}
+                      classroomPlanner={classroomPlanner}
+                      selectedDateIso={timetableDateIso}
+                      filter={timetableFilter}
+                      onChangeDate={setTimetableDateIso}
+                      onChangeFilter={setTimetableFilter}
+                      onOpenSeatingPlan={(classId, dateIso) =>
+                        setSeatingModalTarget({ classId, dateIso })
+                      }
                       onQuickDropInSlot={handleQuickDropInSlot}
                       onClickEmptySlot={(day, slot) =>
                         setEventModalDraft({
@@ -493,7 +599,9 @@ export function App() {
                           customMode: false,
                         })
                       }
-                      onClickEvent={(evt) => setEventModalDraft({ event: evt })}
+                      onClickEvent={(evt, columnDateIso) =>
+                        setEventModalDraft({ event: evt, columnDateIso })
+                      }
                       onDeleteEvent={(eventId) => {
                         deleteEvent(eventId);
                         showToast('Event removed');
@@ -503,7 +611,7 @@ export function App() {
                       onEditTimeSlots={() => setScheduleModal({ mode: 'edit' })}
                       onAddCustomEvent={() => setEventModalDraft({ customMode: true })}
                     />
-                  ) : (
+                  ) : activeView === 'exams' ? (
                     <ExamOverview
                       schedule={activeSchedule}
                       settings={settings}
@@ -517,6 +625,35 @@ export function App() {
                       onEditModule={(mod) =>
                         setModuleModal({ mode: 'edit', module: mod })
                       }
+                    />
+                  ) : (
+                    <ClassroomWorkspace
+                      schedule={activeSchedule}
+                      settings={settings}
+                      planner={classroomPlanner}
+                      focusClassId={classroomFocus?.classId}
+                      focusDateIso={classroomFocus?.dateIso}
+                      onAddTeacher={addTeacher}
+                      onUpdateTeacher={updateTeacher}
+                      onDeleteTeacher={deleteTeacher}
+                      onAddStudent={addStudent}
+                      onAddStudentsBatch={addStudentsBatch}
+                      onUpdateStudent={updateStudent}
+                      onDeleteStudent={deleteStudent}
+                      onAddClassroom={addClassroom}
+                      onUpdateClassroom={updateClassroom}
+                      onResizeClassroom={resizeClassroom}
+                      onApplyPreset={applyPresetToClassroom}
+                      onDuplicateClassroom={duplicateClassroom}
+                      onDeleteClassroom={deleteClassroom}
+                      onAddClass={addSchoolClass}
+                      onUpdateClass={updateSchoolClass}
+                      onDeleteClass={deleteSchoolClass}
+                      onTogglePin={togglePinStudentTable}
+                      onGeneratePlan={generateClassSeatingPlan}
+                      onSwapStudent={swapOrMoveSeatingAssignment}
+                      onDeletePlan={deleteSeatingPlan}
+                      onNotify={showToast}
                     />
                   )}
                 </div>
@@ -624,6 +761,13 @@ export function App() {
           schedule={activeSchedule}
           settings={settings}
           draft={eventModalDraft}
+          onOpenSeatingPlan={(classId, dateIso) => {
+            setEventModalDraft(null);
+            setSeatingModalTarget({
+              classId,
+              dateIso: dateIso ?? timetableDateIso,
+            });
+          }}
           onSave={(data) => {
             if (eventModalDraft.event) {
               updateEvent(eventModalDraft.event.id, data);
@@ -718,6 +862,41 @@ export function App() {
 
       {legalTab && (
         <LegalModal initialTab={legalTab} onClose={() => setLegalTab(null)} />
+      )}
+
+      {seatingModalTarget && (
+        <SeatingPlanModal
+          classId={seatingModalTarget.classId}
+          dateIso={seatingModalTarget.dateIso}
+          planner={classroomPlanner}
+          settings={settings}
+          onGeneratePlan={generateClassSeatingPlan}
+          onSwapStudent={swapOrMoveSeatingAssignment}
+          onTogglePin={togglePinStudentTable}
+          onOpenInWorkspace={(classId, dateIso) => {
+            setClassroomFocus({ classId, dateIso });
+            setActiveView('classroom');
+          }}
+          onNotify={showToast}
+          onClose={() => setSeatingModalTarget(null)}
+        />
+      )}
+
+      {duplicateModalOpen && activeSchedule && (
+        <DuplicateScheduleModal
+          source={activeSchedule}
+          classCount={
+            classroomPlanner.classes.filter(
+              (c) => c.scheduleId === activeSchedule.id
+            ).length
+          }
+          onConfirm={(options) => {
+            const dup = duplicateSchedule(activeSchedule.id, options);
+            setDuplicateModalOpen(false);
+            if (dup) showToast(`Duplicated "${dup.name}"`);
+          }}
+          onClose={() => setDuplicateModalOpen(false)}
+        />
       )}
 
       {/* Subtle Toast */}

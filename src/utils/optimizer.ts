@@ -1,5 +1,5 @@
 import type { DayOfWeek, ModuleItem, Schedule } from '../types/schedule';
-import { eventsOverlap } from './overlap';
+import { type ConflictEvaluator, eventsOverlap } from './overlap';
 
 export type OptimizerGoal = 'most-modules' | 'most-credits';
 export type OptimizerScope = 'all' | 'active-only';
@@ -10,6 +10,7 @@ export interface OptimizerOptions {
   pinnedModuleIds: string[];
   respectStandaloneEvents: boolean;
   maxAlternatives?: number;
+  evaluateConflict?: ConflictEvaluator;
 }
 
 export interface ModuleConflictDetail {
@@ -147,7 +148,11 @@ export function optimizeSchedule(
 
       for (const a of evtsA) {
         for (const b of evtsB) {
-          if (eventsOverlap(a, b)) {
+          if (
+            eventsOverlap(a, b) &&
+            (!options.evaluateConflict ||
+              options.evaluateConflict(a, b).conflicting)
+          ) {
             firstCollision = {
               day: a.day,
               startMinutes: Math.max(a.startMinutes, b.startMinutes),

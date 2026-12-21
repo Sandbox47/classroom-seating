@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createSampleSchedules } from '../../constants/sampleData';
-import { mergePersistedStates, parseImportedData } from '../storage';
+import {
+  createSampleSchedules,
+  createSampleSchoolDemo,
+} from '../../constants/sampleData';
+import {
+  buildClassroomBundleForSchedule,
+  mergePersistedStates,
+  parseImportedData,
+} from '../storage';
 
 describe('portable storage and migration helpers', () => {
   it('merges persisted states non-destructively and picks newer updatedAt on shared IDs', () => {
@@ -63,6 +70,37 @@ describe('portable storage and migration helpers', () => {
       expect(parsedSingle.schedule.modules[0].description).toBe(
         'Oral exam by appointment.'
       );
+    }
+  });
+
+  it('round-trips classroomPlanner in workspace JSON and single-schedule bundle', () => {
+    const demo = createSampleSchoolDemo();
+    const wsRaw = JSON.stringify({
+      version: 1,
+      exportedAt: '2026-12-21T00:00:00.000Z',
+      activeScheduleId: demo.schedule.id,
+      schedules: [demo.schedule],
+      classroomPlanner: demo.classroomPlanner,
+    });
+    const parsedWs = parseImportedData(wsRaw);
+    expect(parsedWs.kind).toBe('workspace');
+    if (parsedWs.kind === 'workspace') {
+      expect(parsedWs.state.classroomPlanner?.classes).toHaveLength(2);
+      expect(parsedWs.state.classroomPlanner?.seatingPlans).toHaveLength(1);
+    }
+
+    const bundle = buildClassroomBundleForSchedule(
+      demo.schedule.id,
+      demo.classroomPlanner
+    );
+    expect(bundle).toBeDefined();
+    const singleParsed = parseImportedData(
+      JSON.stringify({ ...demo.schedule, classroomBundle: bundle })
+    );
+    expect(singleParsed.kind).toBe('single');
+    if (singleParsed.kind === 'single') {
+      expect(singleParsed.bundle?.classes).toHaveLength(2);
+      expect(singleParsed.bundle?.seatingPlans).toHaveLength(1);
     }
   });
 });

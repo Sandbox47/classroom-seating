@@ -33,12 +33,14 @@ export interface EventModalDraft {
   endMinutes?: number;
   moduleId?: string | null;
   customMode?: boolean;
+  columnDateIso?: string;
 }
 
 interface EventModalProps {
   schedule: Schedule;
   settings: AppSettings;
   draft: EventModalDraft;
+  onOpenSeatingPlan?: (classId: string, dateIso?: string) => void;
   onSave: (data: {
     moduleId: string | null;
     title: string;
@@ -61,6 +63,7 @@ export function EventModal({
   schedule,
   settings,
   draft,
+  onOpenSeatingPlan,
   onSave,
   onDelete,
   onAddModuleExam,
@@ -600,6 +603,21 @@ export function EventModal({
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {selectedModule?.classId && onOpenSeatingPlan && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/30 px-3 py-2 text-xs">
+              <span className="text-indigo-900 dark:text-indigo-200 font-medium">
+                Linked Classroom Plan
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenSeatingPlan(selectedModule.classId!, draft.columnDateIso)}
+                className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+              >
+                Open Seating Plan
+              </button>
             </div>
           )}
 

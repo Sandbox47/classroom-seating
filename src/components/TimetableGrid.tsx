@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Filter, Plus } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_KIND_MAP, MODULE_COLORS } from '../constants/colors';
 import { orderDaysForWeekStart } from '../constants/settings';
+import type { ClassroomPlannerState } from '../types/classroom';
 import type {
   AppSettings,
   DayOfWeek,
@@ -16,7 +17,21 @@ import {
   formatDisplayTime,
   formatTimeRange,
 } from '../utils/time';
+import {
+  addDaysToIsoDate,
+  findSeatingPlanForDate,
+  formatReadableDate,
+  formatWeekRange,
+  getDisplayWeekStart,
+  getIsoDateForWeekdayInDisplayWeek,
+  getTodayIsoDate,
+} from '../utils/weekDates';
 import { EventCard } from './EventCard';
+
+export interface TimetableFilterState {
+  kind: 'all' | 'teacher' | 'room' | 'student';
+  id: string;
+}
 
 interface TimetableGridProps {
   schedule: Schedule;
@@ -25,9 +40,15 @@ interface TimetableGridProps {
   visibleEvents: ScheduleEvent[];
   quickPlace: QuickPlaceState;
   darkMode: boolean;
+  classroomPlanner?: ClassroomPlannerState;
+  selectedDateIso: string;
+  filter: TimetableFilterState;
+  onChangeDate: (isoDate: string) => void;
+  onChangeFilter: (next: TimetableFilterState) => void;
+  onOpenSeatingPlan: (classId: string, dateIso: string) => void;
   onQuickDropInSlot: (day: DayOfWeek, slot: TimeSlot) => void;
   onClickEmptySlot: (day: DayOfWeek, slot: TimeSlot) => void;
-  onClickEvent: (evt: ScheduleEvent) => void;
+  onClickEvent: (evt: ScheduleEvent, columnDateIso?: string) => void;
   onDeleteEvent: (eventId: string) => void;
   onDropModuleInSlot: (moduleId: string, day: DayOfWeek, slot: TimeSlot) => void;
   onMoveEventToSlot: (eventId: string, day: DayOfWeek, slot: TimeSlot) => void;
@@ -51,6 +72,12 @@ export function TimetableGrid({
   visibleEvents,
   quickPlace,
   darkMode,
+  classroomPlanner,
+  selectedDateIso,
+  filter,
+  onChangeDate,
+  onChangeFilter,
+  onOpenSeatingPlan,
   onQuickDropInSlot,
   onClickEmptySlot,
   onClickEvent,
@@ -87,6 +114,34 @@ export function TimetableGrid({
     () => new Map(visibleEvents.map((e) => [e.id, e])),
     [visibleEvents]
   );
+
+  const scheduleClasses = useMemo(
+    () =>
+      classroomPlanner?.classes.filter((c) => c.scheduleId === schedule.id) ?? [],
+    [classroomPlanner, schedule.id]
+  );
+  const hasClasses = scheduleClasses.length > 0;
+  const classById = useMemo(
+    () => new Map(scheduleClasses.map((c) => [c.id, c])),
+    [scheduleClasses]
+  );
+  const teacherById = useMemo(
+    () =>
+      new Map((classroomPlanner?.teachers ?? []).map((t) => [t.id, t])),
+    [classroomPlanner]
+  );
+
+  const displayWeekStart = useMemo(
+    () => getDisplayWeekStart(selectedDateIso, settings.weekStartsOn),
+    [selectedDateIso, settings.weekStartsOn]
+  );
+
+  const getColumnDate = (day: DayOfWeek) =>
+    getIsoDateForWeekdayInDisplayWeek(
+      displayWeekStart,
+      day,
+      settings.weekStartsOn
+    );
 
   const { startMinutes: gridStart, endMinutes: gridEnd } = useMemo(
     () => computeGridBounds(schedule.timeSlots, visibleEvents),
@@ -351,21 +406,46 @@ export function TimetableGrid({
                 })}
 
                 {/* Scheduled Event Cards */}
-                {dayEvents.map((positioned) => (
-                  <EventCard
-                    key={positioned.event.id}
-                    positioned={positioned}
-                    moduleMap={moduleMap}
-                    eventMap={eventMap}
-                    gridStartMinutes={gridStart}
-                    pxPerMinute={pxPerMinute}
-                    quickPlaceActive={quickPlace !== null}
-                    darkMode={darkMode}
-                    timeFormat={settings.timeFormat}
-                    onClick={onClickEvent}
-                    onDelete={onDeleteEvent}
-                  />
-                ))}
+                {dayEvents.map((positioned) => {
+                  const colDateIso = getColumnDate(dayIdx);
+                  const mod = positioned.event.moduleId
+                    ? moduleMap.get(positioned.event.moduleId)
+                    : undefined;
+                  const cls = mod?.classId ? classById.get(mod.classId) : undefined;
+                  const teacherLabel = cls?.teacherId
+                    ? teacherById.get(cls.teacherId)?.name
+                    : undefined;
+                  const hasSeatingPlan = Boolean(
+                    cls &&
+                      classroomPlanner &&
+                      findSeatingPlanForDate(
+                        classroomPlanner.seatingPlans,
+                        cls.id,
+                        colDateIso
+                      ).plan !== null
+                  );
+
+                  return (
+                    <EventCard
+                      key={positioned.event.id}
+                      positioned={positioned}
+                      moduleMap={moduleMap}
+                      eventMap={eventMap}
+                      gridStartMinutes={gridStart}
+                      pxPerMinute={pxPerMinute}
+                      quickPlaceActive={quickPlace !== null}
+                      darkMode={darkMode}
+                      timeFormat={settings.timeFormat}
+                      teacherLabel={teacherLabel}
+                      hasSeatingPlan={hasSeatingPlan}
+                      onOpenSeating={(classId) =>
+                        onOpenSeatingPlan(classId, colDateIso)
+                      }
+                      onClick={(evt) => onClickEvent(evt, colDateIso)}
+                      onDelete={onDeleteEvent}
+                    />
+                  );
+                })}
               </div>
             );
           })}
@@ -378,7 +458,106 @@ export function TimetableGrid({
   const selectedDayCount = layout.byDay.get(currentSelectedDay)?.length ?? 0;
 
   return (
-    <div className="p-3 sm:p-5">
+    <div className="p-3 sm:p-5 space-y-2.5">
+      {/* Week / Date Navigator + Optional Class Filter Bar */}
+      {hasClasses && (
+        <div className="mx-auto max-w-[1440px] flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChangeDate(addDaysToIsoDate(displayWeekStart, -7))}
+              aria-label="Previous week"
+              className="rounded-lg border border-slate-200 dark:border-slate-700 p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 px-1 min-w-[155px] text-center">
+              {formatWeekRange(displayWeekStart, settings.dateFormat)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeDate(addDaysToIsoDate(displayWeekStart, 7))}
+              aria-label="Next week"
+              className="rounded-lg border border-slate-200 dark:border-slate-700 p-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+            <input
+              type="date"
+              value={selectedDateIso}
+              onChange={(e) => {
+                if (e.target.value) onChangeDate(e.target.value);
+              }}
+              aria-label="Jump to date"
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => onChangeDate(getTodayIsoDate())}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Today
+            </button>
+          </div>
+
+          {classroomPlanner && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Filter className="h-3.5 w-3.5 text-slate-400" />
+              <select
+                value={filter.kind}
+                onChange={(e) => {
+                  const kind = e.target.value as TimetableFilterState['kind'];
+                  const defaultId =
+                    kind === 'teacher'
+                      ? classroomPlanner.teachers[0]?.id ?? ''
+                      : kind === 'room'
+                        ? classroomPlanner.classrooms[0]?.id ?? ''
+                        : kind === 'student'
+                          ? classroomPlanner.students[0]?.id ?? ''
+                          : '';
+                  onChangeFilter({ kind, id: defaultId });
+                }}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs"
+              >
+                <option value="all">All Classes</option>
+                <option value="teacher">By Teacher</option>
+                <option value="room">By Classroom</option>
+                <option value="student">By Student</option>
+              </select>
+
+              {filter.kind !== 'all' && (
+                <select
+                  value={filter.id}
+                  onChange={(e) =>
+                    onChangeFilter({ kind: filter.kind, id: e.target.value })
+                  }
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs"
+                >
+                  {filter.kind === 'teacher' &&
+                    classroomPlanner.teachers.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  {filter.kind === 'room' &&
+                    classroomPlanner.classrooms.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  {filter.kind === 'student' &&
+                    classroomPlanner.students.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Mobile Day Pill Selector & Day/Week Switcher */}
       <div className="sm:hidden mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 py-0.5">
@@ -534,9 +713,18 @@ export function TimetableGrid({
                         : ''
                     }`}
                   >
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      {dayMeta?.full}
-                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-tight">
+                        {dayMeta?.full}
+                      </div>
+                      {hasClasses && (
+                        <div className="text-[10px] font-normal text-slate-400 tabular-nums leading-tight mt-0.5">
+                          {formatReadableDate(getColumnDate(dayIdx), {
+                            dateFormat: settings.dateFormat,
+                          })}
+                        </div>
+                      )}
+                    </div>
                     {dayCount > 0 && (
                       <span className="rounded-full bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-slate-600 dark:text-slate-300">
                         {dayCount}
