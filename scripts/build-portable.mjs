@@ -347,19 +347,19 @@ const platformInstructions =
   Open a terminal in this folder and run:
     chmod +x ./${exeName} && ./${exeName}`;
 
-const readmeText = `Schedulus — Portable Semester Schedule Planner
-==============================================
+const readmeText = `Schedulus — Portable Schedule & Classroom Seating Planner
+========================================================
 
 ${platformInstructions}
 
 What happens when you run it:
   1. Starts a local web server (default http://127.0.0.1:5173) and opens your browser.
-  2. Automatically reads and saves all schedules & settings to "schedulus-data.json"
-     right next to this executable.
+  2. Automatically reads and saves all schedules, classrooms, teacher/student profiles,
+     weekly seating plans, and settings to "schedulus-data.json" right next to this executable.
 
 Sharing / USB transfer:
   - Copy both "${exeName}" and "schedulus-data.json" onto a USB stick or folder
-    to move your app + schedules to another machine running the same OS.
+    to move your app, schedules, and classroom data to another machine running the same OS.
   - Or share just "schedulus-data.json" across any OS and load it via the
     Schedule menu -> "Import / Merge File (.json)".
 

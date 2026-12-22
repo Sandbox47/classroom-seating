@@ -31,7 +31,7 @@ function LicenseCard({ entry }: { entry: ThirdPartyLicense }) {
         {entry.note && (
           <p className="italic text-slate-500 dark:text-slate-400">{entry.note}</p>
         )}
-        <p className="font-medium text-slate-700 dark:text-slate-200">
+        <p className="whitespace-pre-line font-medium text-slate-700 dark:text-slate-200">
           {entry.copyright}
         </p>
         <pre className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -117,10 +117,10 @@ export function LegalModal({ initialTab, onClose }: LegalModalProps) {
 
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-1">
                 <p className="font-semibold text-slate-900 dark:text-slate-100">
-                  Björn Aheimer
+                  Felix Röhr
                 </p>
                 <p>Ernsthaldenstraße 49</p>
-                <p>70565 Stuttgart</p>
+                <p>70565 Stuttgart-Vaihingen</p>
               </div>
 
               <div>
@@ -130,10 +130,10 @@ export function LegalModal({ initialTab, onClose }: LegalModalProps) {
                 <p className="mt-1">
                   E-Mail:{' '}
                   <a
-                    href="mailto:bjoheimer.legal@gmail.com"
+                    href="mailto:felixrohr53@gmail.com"
                     className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                   >
-                    bjoheimer.legal@gmail.com
+                    felixrohr53@gmail.com
                   </a>
                 </p>
               </div>
@@ -319,17 +319,17 @@ export function LegalModal({ initialTab, onClose }: LegalModalProps) {
                 </p>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-0.5">
                   <p className="font-semibold text-slate-900 dark:text-slate-100">
-                    Björn Aheimer
+                    Felix Röhr
                   </p>
                   <p>Ernsthaldenstraße 49</p>
-                  <p>70565 Stuttgart</p>
+                  <p>70565 Stuttgart-Vaihingen</p>
                   <p className="pt-1">
                     E-Mail:{' '}
                     <a
-                      href="mailto:bjoheimer.legal@gmail.com"
+                      href="mailto:felixrohr53@gmail.com"
                       className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                     >
-                      bjoheimer.legal@gmail.com
+                      felixrohr53@gmail.com
                     </a>
                   </p>
                 </div>
@@ -557,7 +557,8 @@ export function LegalModal({ initialTab, onClose }: LegalModalProps) {
                     Lokale Speicherung im Browser (localStorage)
                   </h5>
                   <p>
-                    Alle von Ihnen erstellten Stundenpläne, Module, Prüfungsdaten und
+                    Alle von Ihnen erstellten Stundenpläne, Module, Prüfungsdaten,
+                    Lehrer- und Schülerprofile, Klassenräume, Kurse, Sitzpläne und
                     Einstellungen werden ausschließlich lokal in Ihrem Browser (
                     <code className="rounded bg-slate-200/70 dark:bg-slate-700 px-1 py-0.5 text-[11px]">
                       localStorage
