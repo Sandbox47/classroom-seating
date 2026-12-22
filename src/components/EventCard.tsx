@@ -1,4 +1,4 @@
-import { AlertTriangle, MapPin, X } from 'lucide-react';
+import { AlertTriangle, LayoutGrid, MapPin, X } from 'lucide-react';
 import { EVENT_KIND_MAP, MODULE_COLORS } from '../constants/colors';
 import type { ModuleItem, ScheduleEvent, TimeFormatId } from '../types/schedule';
 import type { PositionedEvent } from '../utils/overlap';
@@ -13,6 +13,9 @@ interface EventCardProps {
   quickPlaceActive: boolean;
   darkMode: boolean;
   timeFormat: TimeFormatId;
+  teacherLabel?: string;
+  hasSeatingPlan?: boolean;
+  onOpenSeating?: (classId: string) => void;
   onClick: (evt: ScheduleEvent) => void;
   onDelete: (eventId: string) => void;
 }
@@ -26,11 +29,20 @@ export function EventCard({
   quickPlaceActive,
   darkMode,
   timeFormat,
+  teacherLabel,
+  hasSeatingPlan,
+  onOpenSeating,
   onClick,
   onDelete,
 }: EventCardProps) {
-  const { event, columnIndex, columnCount, isConflicting, conflictingEventIds } =
-    positioned;
+  const {
+    event,
+    columnIndex,
+    columnCount,
+    isConflicting,
+    conflictingEventIds,
+    conflictReasons,
+  } = positioned;
 
   const mod = event.moduleId ? moduleMap.get(event.moduleId) : undefined;
   const colorId = mod?.color ?? event.customColor ?? 'slate';
@@ -51,9 +63,11 @@ export function EventCard({
   const isCustomTime = event.slotId === null;
 
   const conflictTooltip = isConflicting
-    ? `Overlaps with: ${conflictingEventIds
-        .map((id) => eventMap.get(id)?.title || 'another event')
-        .join(', ')}`
+    ? conflictReasons && conflictReasons.length > 0
+      ? conflictReasons.join(' · ')
+      : `Overlaps with: ${conflictingEventIds
+          .map((id) => eventMap.get(id)?.title || 'another event')
+          .join(', ')}`
     : undefined;
 
   return (
@@ -159,11 +173,44 @@ export function EventCard({
           </div>
         )}
 
-        {/* Location line */}
-        {!isCompact && event.location && (
-          <div className="mt-auto pt-0.5 flex items-center gap-1 truncate text-[10px] opacity-75">
-            <MapPin className="h-2.5 w-2.5 shrink-0" />
-            <span className="truncate">{event.location}</span>
+        {/* Location & Class Seating line */}
+        {!isCompact && (event.location || teacherLabel || (mod?.classId && onOpenSeating)) && (
+          <div className="mt-auto pt-0.5 flex items-center justify-between gap-1 text-[10px]">
+            <div className="flex items-center gap-1 truncate opacity-75 min-w-0">
+              {event.location && (
+                <>
+                  <MapPin className="h-2.5 w-2.5 shrink-0" />
+                  <span className="truncate">{event.location}</span>
+                </>
+              )}
+              {teacherLabel && (
+                <span className="truncate">
+                  {event.location ? `· ${teacherLabel}` : teacherLabel}
+                </span>
+              )}
+            </div>
+            {mod?.classId && onOpenSeating && !quickPlaceActive && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenSeating(mod.classId!);
+                }}
+                title={
+                  hasSeatingPlan
+                    ? 'Open seating plan for this date'
+                    : 'View or generate seating plan for this date'
+                }
+                className={`inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-semibold transition-colors ${
+                  hasSeatingPlan
+                    ? 'bg-emerald-600/90 text-white hover:bg-emerald-700'
+                    : 'bg-black/10 dark:bg-white/15 hover:bg-black/20 dark:hover:bg-white/25'
+                }`}
+              >
+                <LayoutGrid className="h-2.5 w-2.5" />
+                <span>Seating</span>
+              </button>
+            )}
           </div>
         )}
       </div>

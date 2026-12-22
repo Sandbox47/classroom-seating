@@ -28,6 +28,7 @@ export function readDataFile(filePath) {
       activeScheduleId,
       schedules: parsed.schedules,
       settings: parsed.settings ?? undefined,
+      classroomPlanner: parsed.classroomPlanner ?? undefined,
     },
   };
 }
@@ -51,6 +52,9 @@ export function writeDataFile(filePath, state) {
     activeScheduleId: state.activeScheduleId ?? '',
     schedules: state.schedules,
     ...(state.settings ? { settings: state.settings } : {}),
+    ...(state.classroomPlanner
+      ? { classroomPlanner: state.classroomPlanner }
+      : {}),
   };
 
   const tmpPath = `${filePath}.tmp`;

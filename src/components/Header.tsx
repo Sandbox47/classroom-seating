@@ -14,6 +14,7 @@ import {
   FolderSync,
   GraduationCap,
   HardDrive,
+  LayoutGrid,
   PanelLeft,
   Plus,
   Redo2,
@@ -339,17 +340,21 @@ export function Header({
           </div>
         </div>
 
-        {/* Center: Timetable / Exams Slide Switch (desktop) */}
+        {/* Center: Timetable / Exams / Classroom Slide Switch (desktop) */}
         {activeSchedule && (
           <div
             role="tablist"
             aria-label="Workspace view"
-            className="relative hidden md:inline-grid grid-cols-2 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
+            className="relative hidden md:inline-grid grid-cols-3 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
           >
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-white dark:bg-slate-700 shadow-xs transition-transform duration-200 ease-out ${
-                activeView === 'exams' ? 'translate-x-full' : 'translate-x-0'
+              className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(33.333%-1.5px)] rounded-full bg-white dark:bg-slate-700 shadow-xs transition-transform duration-200 ease-out ${
+                activeView === 'exams'
+                  ? 'translate-x-full'
+                  : activeView === 'classroom'
+                    ? 'translate-x-[200%]'
+                    : 'translate-x-0'
               }`}
             />
             <button
@@ -384,6 +389,20 @@ export function Header({
                   {activeExamCount}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'classroom'}
+              onClick={() => onChangeView('classroom')}
+              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                activeView === 'classroom'
+                  ? 'text-slate-900 dark:text-slate-100'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Classroom</span>
             </button>
           </div>
         )}
@@ -488,7 +507,7 @@ export function Header({
                     <span className="hidden sm:inline">Custom Event</span>
                   </button>
                 </>
-              ) : (
+              ) : activeView === 'exams' ? (
                 <button
                   type="button"
                   onClick={onAddExam}
@@ -497,7 +516,7 @@ export function Header({
                   <Plus className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Add Exam</span>
                 </button>
-              )}
+              ) : null}
 
               {/* Unified Export Dropdown (PDF / Calendar .ics) */}
               <div className="relative" ref={exportRef}>
@@ -572,16 +591,20 @@ export function Header({
 
       {/* Mobile Sub-Bar: Workspace Switch + Undo/Redo + Optimize */}
       {activeSchedule && (
-        <div className="flex md:hidden items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 px-3 py-1.5">
+        <div className="flex md:hidden items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 px-3 py-1.5 overflow-x-auto">
           <div
             role="tablist"
             aria-label="Workspace view (mobile)"
-            className="relative inline-grid grid-cols-2 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
+            className="relative inline-grid grid-cols-3 rounded-full border border-slate-200/90 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 p-0.5 shrink-0"
           >
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-white dark:bg-slate-700 shadow-xs transition-transform duration-200 ease-out ${
-                activeView === 'exams' ? 'translate-x-full' : 'translate-x-0'
+              className={`pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(33.333%-1.5px)] rounded-full bg-white dark:bg-slate-700 shadow-xs transition-transform duration-200 ease-out ${
+                activeView === 'exams'
+                  ? 'translate-x-full'
+                  : activeView === 'classroom'
+                    ? 'translate-x-[200%]'
+                    : 'translate-x-0'
               }`}
             />
             <button
@@ -589,33 +612,42 @@ export function Header({
               role="tab"
               aria-selected={activeView === 'timetable'}
               onClick={() => onChangeView('timetable')}
-              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`relative z-10 inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 activeView === 'timetable'
                   ? 'text-slate-900 dark:text-slate-100'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <CalendarDays className="h-3.5 w-3.5" />
-              <span>Timetable</span>
+              <CalendarDays className="h-3 w-3" />
+              <span>Time</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeView === 'exams'}
               onClick={() => onChangeView('exams')}
-              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              className={`relative z-10 inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 activeView === 'exams'
                   ? 'text-slate-900 dark:text-slate-100'
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              <GraduationCap className="h-3.5 w-3.5" />
+              <GraduationCap className="h-3 w-3" />
               <span>Exams</span>
-              {activeExamCount > 0 && (
-                <span className="rounded-full bg-slate-200/80 dark:bg-slate-600/80 px-1.5 py-0 text-[10px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">
-                  {activeExamCount}
-                </span>
-              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'classroom'}
+              onClick={() => onChangeView('classroom')}
+              className={`relative z-10 inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                activeView === 'classroom'
+                  ? 'text-slate-900 dark:text-slate-100'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <LayoutGrid className="h-3 w-3" />
+              <span>Room</span>
             </button>
           </div>
 

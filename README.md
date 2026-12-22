@@ -1,17 +1,23 @@
 # Schedulus
 
-[![CI](https://github.com/bjoheimer/schedulus/actions/workflows/ci.yml/badge.svg)](https://github.com/bjoheimer/schedulus/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/bjoheimer/schedulus?display_name=tag)](https://github.com/bjoheimer/schedulus/releases/latest)
+[![CI](https://github.com/Sandbox47/classroom-seating/actions/workflows/ci.yml/badge.svg)](https://github.com/Sandbox47/classroom-seating/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Sandbox47/classroom-seating?display_name=tag)](https://github.com/Sandbox47/classroom-seating/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-A fast, local-first semester schedule planner for school and university students—combining weekly timetable planning, conflict optimization, exam preparation tracking, portable file storage, PDF export, and iCalendar (`.ics`) export in one lightweight app.
+A fast, local-first weekly schedule, exam preparation timeline, and classroom seating planner for teachers, schools, and university students—combining timetable planning, conflict optimization, visual classroom editing, automated weekly seating plans, portable file storage, PDF export, and iCalendar (`.ics`) export in one lightweight app.
 
-- **Live Web App:** [bjoheimer.github.io/schedulus](https://bjoheimer.github.io/schedulus/) *(works offline in your browser with zero account)*
-- **Desktop Downloads:** [GitHub Releases](https://github.com/bjoheimer/schedulus/releases/latest) *(standalone portable executables for Windows, macOS, and Linux)*
+- **Live Web App:** [sandbox47.github.io/classroom-seating](https://sandbox47.github.io/classroom-seating/) *(works offline in your browser with zero account)*
+- **Desktop Downloads:** [GitHub Releases](https://github.com/Sandbox47/classroom-seating/releases/latest) *(standalone portable executables for Windows, macOS, and Linux)*
 
 ---
 
 ## Key Features
+
+### Classroom & Weekly Seating Planner
+- **Visual `(nx + 2) × (ny + 2)` Classroom Grid Editor**: Build rooms from an `nx × ny` interior floor surrounded by a 1-cell outer wall ring (`Wall`, `Window`, `Door`, `Board`), pick the room's **Front Wall** (`Top`, `Bottom`, `Left`, `Right`), place `1×1` rotatable rectangular student desks with 4 facing directions (`0°`, `90°`, `180°`, `270°` with chair-side indicator) and a unique **Teacher Desk**. Desk attributes (`orientation`, row `distanceFromFront`, and `nextToWindow` for distance `< 1.5`) update automatically as you edit, with shrink warnings when resizing smaller and 1-click parametric presets (**Paired Rows**, **U-Shape**, **Group Pods**, **Exam Spaced**) for any room size (`2..20`).
+- **Teacher & Student Profiles**: Manage workspace-wide teacher and student directories with bidirectional class assignment, multi-line **Batch Import** for student names, 4-level placement priorities (`Off`, `Nice to have`, `Important`, `Hard`) for window proximity, min/max distance from the front, and desk orientation, plus liked/disliked classmate rules where any dislike vetoes a one-way like and hard dislikes block direct desk-partner adjacency.
+- **Multi-Class Timetables, Resource Conflicts & Term Templates**: Link classes directly to weekly timetable slots, filter the timetable by **Teacher**, **Classroom**, or **Student**, and let resource-aware conflict detection run parallel classes side-by-side—flagging overlaps only when a teacher, classroom, or enrolled student is double-booked. Navigate weeks by calendar date to inspect or generate a class's seating plan for any specific date directly from the timetable, and duplicate an existing term schedule as a template (keeping classes, rooms, teachers, and optional student rosters with fresh seating-plan history).
+- **Weekly Seating Optimizer & Teacher's-POV PDF Export**: Multi-start Simulated Annealing + 2-Opt Swap Quadratic Assignment solver (`src/utils/seatingOptimizer.ts`) balances preferences and rotation via a continuous `0–100%` **Preferences ↔ Weekly Variety** slider across a 4-week decaying memory (rotating both seats and direct partners). Fine-tune with drag-and-drop or click-to-swap manual edits, pin students to desks across weeks, toggle the `180°` **Teacher's Perspective** view, and export print-ready vector **A4 / US Letter** seating chart PDFs (`src/utils/seatingPdfExport.ts`).
 
 ### Weekly Timetable & Modules
 - **Multiple Saved Schedules**: Create, duplicate, switch, and manage separate semester schedules.
@@ -21,16 +27,16 @@ A fast, local-first semester schedule planner for school and university students
 - **Toggleable Color-Coded Modules & Descriptions**: Group sessions under modules, store course contents and exam formalities in module notes, and toggle modules on/off with checkboxes to compare plans.
 
 ### Conflict Detection & Schedule Optimizer
-- **Live Overlap Highlighting**: Colliding visible events split side-by-side with rose rings, diagonal stripes, and an overlap inspector in the header.
+- **Live Overlap Highlighting**: Colliding visible events split side-by-side with rose rings, diagonal stripes, and an overlap inspector in the header (showing teacher, room, and shared-student conflict reasons for linked classes).
 - **Exact Conflict Resolver / Optimizer**: Uses a Branch-and-Bound Maximum Independent Set solver to find the largest conflict-free combination of modules (maximizing module count or credits/ECTS), with mandatory module pinning, standalone-event avoidance, tied alternatives, and conflict explanations.
 
 ### Exam Calendar & Preparation Time
 - **Exam Dates per Module**: Attach one or more exam dates (`Midterm`, `Final Exam`, `Oral Exam`, `Retake`) with optional start time, duration, and room.
-- **Slide-Switch Exam Overview**: Toggle between **Timetable** and **Exams** to view a monthly exam calendar and chronological **Prep Timeline** showing exact full preparation days between consecutive exams for all active modules.
+- **Slide-Switch Exam Overview**: Toggle between **Timetable**, **Exams**, and **Classroom** to view a monthly exam calendar and chronological **Prep Timeline** showing exact full preparation days between consecutive exams for all active modules.
 
 ### Portability, Exports & Regional Settings
-- **Zero-Cloud Portable Storage (`schedulus-data.json`)**: Automatically syncs schedules and settings to `schedulus-data.json` beside the executable (with automatic `.backup.json` snapshots and `localStorage` fallback), making USB or file transfer effortless.
-- **Vector PDF Export**: Export clean **A4** or **US Letter** landscape PDFs for both your weekly timetable and exam preparation timeline.
+- **Zero-Cloud Portable Storage (`schedulus-data.json`)**: Automatically syncs schedules, classrooms, teacher/student profiles, weekly seating plans, and settings to `schedulus-data.json` beside the executable (with automatic `.backup.json` snapshots and `localStorage` fallback), making USB or file transfer effortless. Single-schedule `.schedulus.json` exports also bundle referenced classroom data cleanly.
+- **Vector PDF Export**: Export clean **A4** or **US Letter** landscape PDFs for weekly timetables, exam preparation timelines, and classroom seating charts (both standard and `180°` teacher's perspective).
 - **Calendar (`.ics`) Export**: Generate standard RFC 5545 `.ics` files for Apple Calendar, Google Calendar, Outlook, and Thunderbird—complete with semester start/end dates, **single-day & multi-day holiday exclusions**, and active exam events.
 - **Regional & Academic Settings**: One-click **European** (`DD.MM.YYYY`, 24h, Monday, A4, ECTS) and **American (US)** (`MM/DD/YYYY`, 12h, Sunday, US Letter, Credits) presets, plus Light / Dark / System theme and customizable exam prep thresholds.
 
@@ -39,10 +45,10 @@ A fast, local-first semester schedule planner for school and university students
 ## Using Schedulus (No Coding Required)
 
 ### Option 1: Use Directly in Your Browser
-Open [bjoheimer.github.io/schedulus](https://bjoheimer.github.io/schedulus/). Your schedules are stored locally in your browser and can be exported/imported anytime via the schedule menu (`Export All (schedulus-data.json)` / `Import / Merge File (.json)`).
+Open [sandbox47.github.io/classroom-seating](https://sandbox47.github.io/classroom-seating/). Your schedules, classrooms, student/teacher profiles, and seating plans stay strictly local in your browser and can be exported/imported anytime via the schedule menu (`Export All (schedulus-data.json)` / `Import / Merge File (.json)`).
 
 ### Option 2: Download the Standalone Portable Executable
-Download the archive for your operating system from the [Releases page](https://github.com/bjoheimer/schedulus/releases/latest):
+Download the archive for your operating system from the [Releases page](https://github.com/Sandbox47/classroom-seating/releases/latest):
 
 - **Windows (`schedulus-windows-x64.zip`)**:
   1. Extract the `.zip` archive to any folder (or USB drive).
@@ -55,7 +61,7 @@ Download the archive for your operating system from the [Releases page](https://
   1. Extract the archive and open a terminal in that folder.
   2. Run `chmod +x ./schedulus && ./schedulus`.
 
-When launched, the executable starts a local server (`http://127.0.0.1:5173`), opens your browser, and saves all schedules to `schedulus-data.json` in the same folder.
+When launched, the executable starts a local server (`http://127.0.0.1:5173`), opens your browser, and saves all schedules, classroom data, and seating plans to `schedulus-data.json` in the same folder.
 
 ---
 
@@ -66,8 +72,8 @@ When launched, the executable starts a local server (`http://127.0.0.1:5173`), o
 
 ### Local Setup
 ```bash
-git clone https://github.com/bjoheimer/schedulus.git
-cd schedulus
+git clone https://github.com/Sandbox47/classroom-seating.git
+cd classroom-seating
 npm install
 npm run dev
 ```
@@ -89,9 +95,9 @@ In development mode, `vite.config.ts` mounts `/api/data` backed by [server/fileS
 
 ## Architecture & Tech Stack
 - **Frontend**: React 19, TypeScript (strict), Vite 7, Tailwind CSS v4, Lucide icons
-- **Exports**: `jspdf` (vector A4/Letter PDF generation) and a custom zero-dependency RFC 5545 `.ics` generator
-- **Algorithms**: Exact Branch-and-Bound Maximum Independent Set optimizer (`src/utils/optimizer.ts`) and sweep-line overlap column layout (`src/utils/overlap.ts`)
-- **Testing**: Vitest unit test suite covering time math, overlap layout, exam prep intervals, optimizer correctness, `.ics` generation, PDF generation, and storage merging
+- **Exports**: `jspdf` (vector A4/Letter PDF generation for timetables, exams, and seating charts) and a custom zero-dependency RFC 5545 `.ics` generator
+- **Algorithms**: Exact Branch-and-Bound Maximum Independent Set schedule optimizer (`src/utils/optimizer.ts`), multi-start Simulated Annealing + 2-Opt Swap Quadratic Assignment seating optimizer (`src/utils/seatingOptimizer.ts`), sweep-line resource-aware overlap column layout (`src/utils/overlap.ts`), and classroom wall-ring geometry & parametric presets (`src/utils/classroomGeometry.ts`, `src/utils/classroomPresets.ts`)
+- **Testing**: Vitest unit test suite covering time math, overlap & resource-aware conflict layout, exam prep intervals, schedule optimizer correctness, classroom geometry & presets, date-to-week mapping, weekly seating optimizer, `.ics` generation, timetable/exam/seating PDF generation, storage merging, and `server/fileStore.mjs` persistence
 - **Packaging**: Node.js Single Executable Applications (SEA) + `postject` (`scripts/build-portable.mjs`)
 
 ---
@@ -112,4 +118,4 @@ In development mode, `vite.config.ts` mounts `/api/data` backed by [server/fileS
 - **Bi-Weekly (A/B Week) Sessions**: Alternating-week support for labs and tutorials in overlap detection, timetable display, and `.ics` export.
 
 ## License & Legal
-[MIT License](./LICENSE) © 2026 bjoheimer • [Impressum](./IMPRESSUM.md)
+[MIT License](./LICENSE) © 2026 bjoheimer, Sandbox47 • [Impressum](./IMPRESSUM.md) • Forked from [bjoheimer/schedulus](https://github.com/bjoheimer/schedulus)

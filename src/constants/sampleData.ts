@@ -1,4 +1,15 @@
+import {
+  createDefaultStudentPreferences,
+  type Classroom,
+  type ClassroomPlannerState,
+  type SchoolClass,
+  type StudentProfile,
+  type TeacherProfile,
+} from '../types/classroom';
 import type { Schedule } from '../types/schedule';
+import { buildClassroomFromPreset } from '../utils/classroomPresets';
+import { generateWeeklySeatingPlan } from '../utils/seatingOptimizer';
+import { getIsoMonday, getTodayIsoDate } from '../utils/weekDates';
 import { TIME_SLOT_PRESETS } from './presets';
 
 export function createSampleSchedules(): Schedule[] {
@@ -269,4 +280,264 @@ export function createSampleSchedules(): Schedule[] {
       updatedAt: now,
     },
   ];
+}
+
+export function createSampleSchoolDemo(): {
+  schedule: Schedule;
+  classroomPlanner: ClassroomPlannerState;
+} {
+  const now = new Date().toISOString();
+  const germanSlots = TIME_SLOT_PRESETS[0].buildSlots();
+  const scheduleId = 'sched-lang-demo';
+
+  const room101: Classroom = {
+    id: 'room-101',
+    ...buildClassroomFromPreset('rows', 6, 5, 'Room 101'),
+  };
+  const room204: Classroom = {
+    id: 'room-204',
+    ...buildClassroomFromPreset('u-shape', 6, 5, 'Room 204'),
+  };
+
+  const teachers: TeacherProfile[] = [
+    { id: 't-mueller', name: 'Frau Müller', shortCode: 'MUE', notes: 'A2 & Conversation' },
+    { id: 't-weber', name: 'Herr Weber', shortCode: 'WEB', notes: 'B1 Intensive' },
+  ];
+
+  const basePrefs = () => createDefaultStudentPreferences();
+  const students: StudentProfile[] = [
+    {
+      id: 'st-anna',
+      name: 'Anna Becker',
+      preferences: {
+        ...basePrefs(),
+        windowPreference: 'near',
+        windowPriority: 'hard',
+        maxFrontDistance: 3,
+        maxFrontPriority: 'high',
+      },
+      likes: [{ studentId: 'st-ben', priority: 'low' }],
+      dislikes: [{ studentId: 'st-felix', priority: 'hard' }],
+    },
+    {
+      id: 'st-ben',
+      name: 'Ben Hoffmann',
+      preferences: { ...basePrefs(), maxFrontDistance: 3, maxFrontPriority: 'low' },
+      likes: [{ studentId: 'st-anna', priority: 'high' }],
+      dislikes: [],
+    },
+    {
+      id: 'st-clara',
+      name: 'Clara Neumann',
+      preferences: { ...basePrefs(), windowPreference: 'near', windowPriority: 'high' },
+      likes: [],
+      dislikes: [],
+    },
+    {
+      id: 'st-david',
+      name: 'David Klein',
+      preferences: { ...basePrefs(), minFrontDistance: 3, minFrontPriority: 'low' },
+      likes: [{ studentId: 'st-eva', priority: 'high' }],
+      dislikes: [],
+    },
+    {
+      id: 'st-eva',
+      name: 'Eva Richter',
+      preferences: {
+        ...basePrefs(),
+        preferredOrientation: 'horizontal',
+        orientationPriority: 'low',
+      },
+      likes: [{ studentId: 'st-david', priority: 'low' }],
+      dislikes: [],
+    },
+    {
+      id: 'st-felix',
+      name: 'Felix Schäfer',
+      preferences: { ...basePrefs(), windowPreference: 'away', windowPriority: 'low' },
+      likes: [],
+      dislikes: [],
+    },
+    {
+      id: 'st-greta',
+      name: 'Greta Wolf',
+      preferences: { ...basePrefs(), maxFrontDistance: 2, maxFrontPriority: 'hard' },
+      likes: [],
+      dislikes: [],
+    },
+    {
+      id: 'st-henrik',
+      name: 'Henrik Braun',
+      preferences: { ...basePrefs() },
+      likes: [],
+      dislikes: [],
+    },
+    {
+      id: 'st-ines',
+      name: 'Ines Krüger',
+      preferences: { ...basePrefs() },
+      likes: [{ studentId: 'st-jonas', priority: 'low' }],
+      dislikes: [],
+    },
+    {
+      id: 'st-jonas',
+      name: 'Jonas Hartmann',
+      preferences: { ...basePrefs() },
+      likes: [],
+      dislikes: [],
+    },
+  ];
+
+  const a2Class: SchoolClass = {
+    id: 'cls-de-a2',
+    scheduleId,
+    moduleId: 'mod-de-a2',
+    name: 'German: A2',
+    shortCode: 'DE-A2',
+    color: 'emerald',
+    teacherId: 't-mueller',
+    classroomId: 'room-101',
+    studentIds: [
+      'st-anna',
+      'st-ben',
+      'st-clara',
+      'st-david',
+      'st-eva',
+      'st-felix',
+      'st-greta',
+      'st-henrik',
+    ],
+    pinnedTables: {},
+    notes: 'Morning language course — rotate desk partners weekly',
+  };
+
+  const b1Class: SchoolClass = {
+    id: 'cls-de-b1',
+    scheduleId,
+    moduleId: 'mod-de-b1',
+    name: 'German: B1',
+    shortCode: 'DE-B1',
+    color: 'blue',
+    teacherId: 't-weber',
+    classroomId: 'room-204',
+    studentIds: ['st-ines', 'st-jonas'],
+    pinnedTables: {},
+    notes: 'Parallel B1 session in Room 204 (no conflict with A2!)',
+  };
+
+  const currentMonday = getIsoMonday(getTodayIsoDate());
+  const a2Plan = generateWeeklySeatingPlan({
+    schoolClass: a2Class,
+    classroom: room101,
+    students,
+    weekStartDate: currentMonday,
+    varietyWeight: 50,
+    previousPlans: [],
+    seed: 42,
+  });
+
+  const schedule: Schedule = {
+    id: scheduleId,
+    name: 'Language School — Classroom Demo',
+    subtitle: 'German A2 & B1 · Weekly Seating Plans',
+    activeDays: [0, 1, 2, 3, 4],
+    timeSlots: germanSlots,
+    modules: [
+      {
+        id: 'mod-de-a2',
+        classId: a2Class.id,
+        name: a2Class.name,
+        shortCode: a2Class.shortCode,
+        color: a2Class.color,
+        visible: true,
+        description: a2Class.notes,
+        exams: [],
+      },
+      {
+        id: 'mod-de-b1',
+        classId: b1Class.id,
+        name: b1Class.name,
+        shortCode: b1Class.shortCode,
+        color: b1Class.color,
+        visible: true,
+        description: b1Class.notes,
+        exams: [],
+      },
+    ],
+    events: [
+      {
+        id: 'evt-de-a2-mon',
+        moduleId: 'mod-de-a2',
+        title: 'German: A2',
+        kind: 'seminar',
+        day: 0,
+        startMinutes: 8 * 60 + 15,
+        endMinutes: 9 * 60 + 45,
+        slotId: 'slot-1',
+        location: 'Room 101',
+        notes: '',
+      },
+      {
+        id: 'evt-de-a2-wed',
+        moduleId: 'mod-de-a2',
+        title: 'German: A2',
+        kind: 'seminar',
+        day: 2,
+        startMinutes: 8 * 60 + 15,
+        endMinutes: 9 * 60 + 45,
+        slotId: 'slot-1',
+        location: 'Room 101',
+        notes: '',
+      },
+      {
+        id: 'evt-de-a2-thu',
+        moduleId: 'mod-de-a2',
+        title: 'German: A2',
+        kind: 'seminar',
+        day: 3,
+        startMinutes: 10 * 60 + 15,
+        endMinutes: 11 * 60 + 45,
+        slotId: 'slot-2',
+        location: 'Room 101',
+        notes: '',
+      },
+      {
+        id: 'evt-de-b1-mon',
+        moduleId: 'mod-de-b1',
+        title: 'German: B1',
+        kind: 'seminar',
+        day: 0,
+        startMinutes: 8 * 60 + 15,
+        endMinutes: 9 * 60 + 45,
+        slotId: 'slot-1',
+        location: 'Room 204',
+        notes: '',
+      },
+      {
+        id: 'evt-de-b1-wed',
+        moduleId: 'mod-de-b1',
+        title: 'German: B1',
+        kind: 'seminar',
+        day: 2,
+        startMinutes: 10 * 60 + 15,
+        endMinutes: 11 * 60 + 45,
+        slotId: 'slot-2',
+        location: 'Room 204',
+        notes: '',
+      },
+    ],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  return {
+    schedule,
+    classroomPlanner: {
+      teachers,
+      students,
+      classrooms: [room101, room204],
+      classes: [a2Class, b1Class],
+      seatingPlans: [a2Plan],
+    },
+  };
 }

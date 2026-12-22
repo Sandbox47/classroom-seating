@@ -1,4 +1,15 @@
-import type { DayOfWeek, ScheduleEvent } from '../types/schedule';
+import type { ClassroomPlannerState } from '../types/classroom';
+import type { DayOfWeek, Schedule, ScheduleEvent } from '../types/schedule';
+
+export interface ConflictEvaluation {
+  conflicting: boolean;
+  reasons?: string[];
+}
+
+export type ConflictEvaluator = (
+  a: ScheduleEvent,
+  b: ScheduleEvent
+) => ConflictEvaluation;
 
 export interface PositionedEvent {
   event: ScheduleEvent;
@@ -6,6 +17,7 @@ export interface PositionedEvent {
   columnCount: number;
   isConflicting: boolean;
   conflictingEventIds: string[];
+  conflictReasons?: string[];
 }
 
 export interface ConflictPair {
@@ -15,6 +27,7 @@ export interface ConflictPair {
   eventB: ScheduleEvent;
   overlapStart: number;
   overlapEnd: number;
+  reasons?: string[];
 }
 
 export interface ScheduleLayoutResult {
@@ -33,9 +46,86 @@ export function eventsOverlap(a: ScheduleEvent, b: ScheduleEvent): boolean {
 }
 
 /**
+ * Creates a resource-aware conflict evaluator for multi-class schedules.
+ * Two overlapping SchoolClass events conflict ONLY if they share the same class,
+ * teacher, classroom, or one or more enrolled students.
+ * If either event is a personal/regular module or standalone event, falls back to time overlap.
+ */
+export function createClassroomConflictEvaluator(
+  schedule: Pick<Schedule, 'modules'>,
+  classroomPlanner?: ClassroomPlannerState | null
+): ConflictEvaluator {
+  if (!classroomPlanner || classroomPlanner.classes.length === 0) {
+    return () => ({ conflicting: true });
+  }
+
+  const classById = new Map(classroomPlanner.classes.map((c) => [c.id, c]));
+  const moduleToClass = new Map<string, (typeof classroomPlanner.classes)[number]>();
+  for (const mod of schedule.modules) {
+    if (mod.classId && classById.has(mod.classId)) {
+      moduleToClass.set(mod.id, classById.get(mod.classId)!);
+    }
+  }
+  if (moduleToClass.size === 0) {
+    return () => ({ conflicting: true });
+  }
+
+  const teacherById = new Map(classroomPlanner.teachers.map((t) => [t.id, t]));
+  const roomById = new Map(classroomPlanner.classrooms.map((r) => [r.id, r]));
+  const studentById = new Map(classroomPlanner.students.map((s) => [s.id, s]));
+
+  return (a, b) => {
+    const classA = a.moduleId ? moduleToClass.get(a.moduleId) : undefined;
+    const classB = b.moduleId ? moduleToClass.get(b.moduleId) : undefined;
+
+    if (!classA || !classB) {
+      return { conflicting: true };
+    }
+
+    if (classA.id === classB.id) {
+      return {
+        conflicting: true,
+        reasons: [`Same class scheduled twice: ${classA.name}`],
+      };
+    }
+
+    const reasons: string[] = [];
+
+    if (classA.teacherId && classA.teacherId === classB.teacherId) {
+      const teacherName = teacherById.get(classA.teacherId)?.name ?? 'Teacher';
+      reasons.push(`Teacher double-booked: ${teacherName}`);
+    }
+
+    if (classA.classroomId && classA.classroomId === classB.classroomId) {
+      const roomName = roomById.get(classA.classroomId)?.name ?? 'Room';
+      reasons.push(`Room double-booked: ${roomName}`);
+    }
+
+    const setB = new Set(classB.studentIds);
+    const sharedIds = classA.studentIds.filter((id) => setB.has(id));
+    if (sharedIds.length > 0) {
+      const names = sharedIds
+        .slice(0, 3)
+        .map((id) => studentById.get(id)?.name ?? 'Student');
+      const suffix =
+        sharedIds.length > 3 ? ` +${sharedIds.length - 3} more` : '';
+      reasons.push(`Shared student${sharedIds.length === 1 ? '' : 's'}: ${names.join(', ')}${suffix}`);
+    }
+
+    return {
+      conflicting: reasons.length > 0,
+      reasons: reasons.length > 0 ? reasons : undefined,
+    };
+  };
+}
+
+/**
  * Computes side-by-side column positioning and overlap flags for all events on a single day.
  */
-export function layoutDayEvents(dayEvents: ScheduleEvent[]): PositionedEvent[] {
+export function layoutDayEvents(
+  dayEvents: ScheduleEvent[],
+  evaluateConflict?: ConflictEvaluator
+): PositionedEvent[] {
   if (dayEvents.length === 0) return [];
 
   const sorted = [...dayEvents].sort((a, b) => {
@@ -92,9 +182,20 @@ export function layoutDayEvents(dayEvents: ScheduleEvent[]): PositionedEvent[] {
     const columnCount = Math.max(1, columnEndTimes.length);
 
     for (const evt of cluster) {
-      const conflictingEventIds = cluster
-        .filter((other) => eventsOverlap(evt, other))
-        .map((other) => other.id);
+      const conflictingEventIds: string[] = [];
+      const reasonSet = new Set<string>();
+      for (const other of cluster) {
+        if (!eventsOverlap(evt, other)) continue;
+        const evalResult = evaluateConflict
+          ? evaluateConflict(evt, other)
+          : { conflicting: true };
+        if (evalResult.conflicting) {
+          conflictingEventIds.push(other.id);
+          for (const r of evalResult.reasons ?? []) {
+            reasonSet.add(r);
+          }
+        }
+      }
 
       positioned.push({
         event: evt,
@@ -102,6 +203,8 @@ export function layoutDayEvents(dayEvents: ScheduleEvent[]): PositionedEvent[] {
         columnCount,
         isConflicting: conflictingEventIds.length > 0,
         conflictingEventIds,
+        conflictReasons:
+          reasonSet.size > 0 ? Array.from(reasonSet) : undefined,
       });
     }
   }
@@ -113,7 +216,8 @@ export function layoutDayEvents(dayEvents: ScheduleEvent[]): PositionedEvent[] {
  * Computes full weekly layout and deduplicated conflict pairs across all visible events.
  */
 export function computeScheduleLayout(
-  visibleEvents: ScheduleEvent[]
+  visibleEvents: ScheduleEvent[],
+  evaluateConflict?: ConflictEvaluator
 ): ScheduleLayoutResult {
   const byDayGrouped = new Map<DayOfWeek, ScheduleEvent[]>();
   for (const evt of visibleEvents) {
@@ -131,7 +235,7 @@ export function computeScheduleLayout(
   const seenPairs = new Set<string>();
 
   for (const [day, events] of byDayGrouped.entries()) {
-    const laidOut = layoutDayEvents(events);
+    const laidOut = layoutDayEvents(events, evaluateConflict);
     byDay.set(day, laidOut);
 
     const eventById = new Map(events.map((e) => [e.id, e]));
@@ -149,6 +253,9 @@ export function computeScheduleLayout(
 
         const other = eventById.get(otherId);
         if (!other) continue;
+        const evalResult = evaluateConflict
+          ? evaluateConflict(item.event, other)
+          : { conflicting: true };
         conflicts.push({
           id: pairKey,
           day,
@@ -156,6 +263,7 @@ export function computeScheduleLayout(
           eventB: other,
           overlapStart: Math.max(item.event.startMinutes, other.startMinutes),
           overlapEnd: Math.min(item.event.endMinutes, other.endMinutes),
+          reasons: evalResult.reasons,
         });
       }
     }

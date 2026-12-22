@@ -60,9 +60,21 @@ export function ConflictPopover({
                   {dayMeta?.full}
                 </span>
                 <span className="tabular-nums text-rose-600 dark:text-rose-400 font-medium">
-                  Overlap {formatTimeRange(conflict.overlapStart, conflict.overlapEnd)}
+                  Overlap {formatTimeRange(conflict.overlapStart, conflict.overlapEnd, timeFormat)}
                 </span>
               </div>
+              {conflict.reasons && conflict.reasons.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1">
+                  {conflict.reasons.map((reason) => (
+                    <span
+                      key={reason}
+                      className="rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-900/60 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:text-rose-300"
+                    >
+                      {reason}
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <button
                   type="button"

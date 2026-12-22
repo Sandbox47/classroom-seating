@@ -21,7 +21,7 @@ export const SCHEDULUS_LICENSE: ThirdPartyLicense = {
   name: 'Schedulus',
   version: '1.0.0',
   license: 'MIT',
-  copyright: 'Copyright (c) 2026 bjoheimer',
+  copyright: 'Copyright (c) 2026 bjoheimer\nCopyright (c) 2026 Sandbox47',
   text: MIT_LICENSE_TEXT,
 };
 

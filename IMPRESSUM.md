@@ -2,9 +2,9 @@
 
 Angaben gemäß § 5 DDG:
 
-**Björn Aheimer**  
-Ernsthaldenstraße 49
-70565 Stuttgart 
+**Felix Röhr**  
+Ernsthaldenstraße 49  
+70565 Stuttgart-Vaihingen
 
 ## Kontakt
-E-Mail: bjoheimer.legal@gmail.com
+E-Mail: felixrohr53@gmail.com

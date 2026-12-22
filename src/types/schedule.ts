@@ -1,4 +1,4 @@
-export type AppView = 'timetable' | 'exams';
+export type AppView = 'timetable' | 'exams' | 'classroom';
 
 export type DateFormatId = 'eu' | 'us' | 'iso';
 export type TimeFormatId = '24h' | '12h';
@@ -72,6 +72,7 @@ export interface ModuleItem {
   credits?: number;
   description?: string;
   exams?: ExamEntry[];
+  classId?: string;
 }
 
 export interface ScheduleEvent {
